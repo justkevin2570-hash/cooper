@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>학교 일정 공유 시스템</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <link href='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.css' rel='stylesheet'>
+</head>
+<body class="dashboard-body">
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <h2>학교 일정</h2>
+            <p>공유 시스템</p>
+        </div>
+        <nav class="sidebar-nav">
+            <button class="nav-item active" data-page="dashboard" onclick="navigateTo('dashboard')">
+                <span class="icon">📅</span><span>학사 일정</span>
+            </button>
+            <button class="nav-item" data-page="teachers" onclick="navigateTo('teachers')">
+                <span class="icon">👨‍🏫</span><span>담임 배정표</span>
+            </button>
+            <button class="nav-item" data-page="approval" onclick="navigateTo('approval')">
+                <span class="icon">📋</span><span>결재선 안내</span>
+            </button>
+            <button class="nav-item" data-page="pay" onclick="navigateTo('pay')">
+                <span class="icon">💰</span><span>강사 수당표</span>
+            </button>
+        </nav>
+        <div class="sidebar-footer">
+            <div class="user-info" id="userInfo"></div>
+            <button class="logout-btn" onclick="logout()">로그아웃</button>
+        </div>
+    </aside>
+
+    <div class="main-content">
+        <div class="top-bar">
+            <h1>학사 일정</h1>
+        </div>
+        <div class="content-area">
+            <div id="page-dashboard" class="page active">
+                <div id="calendar"></div>
+            </div>
+
+            <div id="page-teachers" class="page">
+                <p class="page-description">2026학년도 학년별 담임 및 부담임 배정 현황입니다.</p>
+                <table class="info-table" id="teachersTable">
+                    <thead><tr><th>학년</th><th>반</th><th>담임</th><th>부담임</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <div id="page-approval" class="page">
+                <p class="page-description">근무상황 신청 및 지출품의 결재선 안내입니다.</p>
+                <table class="info-table" id="approvalTable">
+                    <thead><tr><th>구분</th><th>제목</th><th>결재선</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <div id="page-pay" class="page">
+                <p class="page-description">강사 구분별 수당 단가표입니다.</p>
+                <table class="info-table" id="payTable">
+                    <thead><tr><th>강사 구분</th><th>기본급</th><th>시간당 단가</th><th>비고</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js'></script>
+    <script src='/static/app.js'></script>
+    <script>
+        document.getElementById('userInfo').textContent = `${getUserName()} (${getUserRole() === 'admin' ? '관리자' : '교사'})`;
+
+        if (!getToken()) {
+            window.location.href = '/static/login.html';
+        }
+
+        let calendar;
+
+        async function loadCalendar() {
+            const now = new Date();
+            const events = await apiFetch(`/schedules?year=${now.getFullYear()}&month=${now.getMonth() + 1}`);
+            const calEl = document.getElementById('calendar');
+            calendar = new FullCalendar.Calendar(calEl, {
+                initialView: 'dayGridMonth',
+                locale: 'ko',
+                headerToolbar: {
+                    left: 'prev,next today',
+                    center: 'title',
+                    right: getToken() && getUserRole() === 'admin' ? 'dayGridMonth' : 'dayGridMonth'
+                },
+                events: events.map(e => ({
+                    id: String(e.id),
+                    title: e.title,
+                    start: e.date,
+                    allDay: true,
+                    backgroundColor: e.color,
+                    borderColor: e.color,
+                    textColor: '#fff',
+                    extendedProps: {
+                        category: e.category,
+                        description: e.description
+                    }
+                })),
+                eventDidMount: function(info) {
+                    info.el.title = `[${info.event.extendedProps.category}] ${info.event.title}`;
+                }
+            });
+            calendar.render();
+        }
+
+        async function loadTeachers() {
+            const data = await apiFetch('/teacher-assignments?year=2026');
+            const tbody = document.querySelector('#teachersTable tbody');
+            tbody.innerHTML = data.map(d =>
+                `<tr><td>${d.grade}학년</td><td>${d.class_num}반</td><td>${d.homeroom_teacher}</td><td>${d.deputy_teacher}</td></tr>`
+            ).join('');
+        }
+
+        async function loadApproval() {
+            const data = await apiFetch('/approval-guides');
+            const tbody = document.querySelector('#approvalTable tbody');
+            tbody.innerHTML = data.map(d =>
+                `<tr><td><span class="category-tag ${d.category === '출장' ? 'trip' : 'academic'}">${d.category}</span></td><td>${d.title}</td><td>${d.content}</td></tr>`
+            ).join('');
+        }
+
+        async function loadPay() {
+            const data = await apiFetch('/instructor-pay');
+            const tbody = document.querySelector('#payTable tbody');
+            tbody.innerHTML = data.map(d =>
+                `<tr><td>${d.instructor_type}</td><td>${d.base_pay ? d.base_pay.toLocaleString() + '원' : '-'}</td><td>${d.hourly_rate ? d.hourly_rate.toLocaleString() + '원' : '-'}</td><td>${d.description}</td></tr>`
+            ).join('');
+        }
+
+        loadCalendar();
+        loadTeachers();
+        loadApproval();
+        loadPay();
+    </script>
+</body>
+</html>

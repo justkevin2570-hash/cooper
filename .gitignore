@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.pyo
+*.db
+school-calendar/backend/__pycache__/
+school-calendar/data/
+.env
